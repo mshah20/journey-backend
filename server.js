@@ -3,13 +3,31 @@
 // CONVERT TO PYTHON'S DJANGO, FLASK, FASTAPI?
 
 
-const express = require('express');
-const app = express();
-const cors = require('cors');
-const axios = require('axios');
-const cheerio = require('cheerio');
+// const express = require('express');
+import express from 'express';
+import cors from 'cors';
+import bodyParser from 'body-parser';
+import axios from 'axios';
+import * as cheerio from 'cheerio';
+import 'dotenv/config';
+import admin from "firebase-admin";
+import { createRequire } from "module";
+const require = createRequire(import.meta.url);
+const serviceAccount = require("./config/serviceAccountKey.json");
 
+const PORT = process.env.PORT || 3000;
+
+admin.initializeApp({
+    credential: admin.credential.cert(serviceAccount),
+});
+  
+const auth = admin.auth();
+const db = admin.firestore();
+
+const app = express();
 app.use(cors());
+app.use(bodyParser.urlencoded({ extended: false }))
+app.use(bodyParser.json())
 
 const linkedInExtract = async (jobURL) => {
     try {
@@ -11140,20 +11158,161 @@ const linkedInExtract = async (jobURL) => {
             // .replace(/<[^>]+>/g, '')         // strip remaining tags
             .trim();
         
-        console.log({
+        const result = {
             jobTitle,
             jobURL,
             companyName,
             companyURL,
             description
-        })
+        }
+
+        console.log(result)
+        return result
     } 
     catch (error) {
         console.error(error)
     }
 }
 
-linkedInExtract("test")
+// linkedInExtract("test1234")
 // linkedInExtract("https://www.linkedin.com/jobs/view/4304443390/")
 
-// app.listen(PORT, () => {console.log(`Server started on port ${PORT}`)})
+app.get('/import', async (req, res) => {
+    const { url } = req.query;
+
+    // setTimeout(() => res.send({       
+    //     jobTitle: 'Web Developer',
+    //     jobURL: url,
+    //     companyName: 'DataAnnotation',
+    //     companyURL: 'https://www.linkedin.com/company/dataannotationtech',
+    //     description: 'We are looking for a Web Developer to join our team to train AI models. You will measure the progress of these AI chatbots, evaluate their logic, and solve problems to improve the quality of each model.<br><br>To apply to this role, you will need to be proficient in either Python and/or JavaScript. Your role will require proficiency in at least one programming language (JavaScript, Python, C#, C++, HTML, SQL, or Swift) in order to solve coding problems (think LeetCode, HackerRank, etc). For each coding problem, you must be able to explain how your solution solves the problem.<br><br><strong>Benefits<br><br></strong> <ul> <li>This is a full-time or part-time REMOTE position</li> <li>You’ll be able to choose which projects you want to work on</li> <li>You can work on your own schedule</li> <li>Projects are paid hourly starting at $40+ USD per hour, with bonuses on high-quality and high-volume work<br><br></li> </ul><strong>Responsibilities<br><br></strong> <ul> <li>Give AI chatbots coding challenges and evaluate their outputs</li> <li>Evaluate the quality produced by AI models for correctness and performance<br><br></li> </ul><strong>Qualifications<br><br></strong> <ul> <li>Fluency in English (native or bilingual level)</li> <li>Detail-oriented</li> <li>Experience with algorithms, data structures, and debugging workflows </li> <li>A current, in progress, or completed Bachelor’s degree is preferred but not required<br><br></li> </ul><strong>Notes<br><br></strong>Payment is made via PayPal. We will never ask for any money from you. PayPal will handle any currency conversions from USD. Only applicants in the United States will be considered for this role. This is an independent contract position.<br><br>#coder'
+    // }), 2000)
+
+    const result = await linkedInExtract(url)
+
+    setTimeout(() => {
+        res.set('Content-Type', 'application/json')
+        res.status(200).send(result)
+    }, 2000)
+})
+
+app.get('/applications', async (req, res) => {
+    const result = [{
+        "title": "Software Engineer",
+        "desc": "GOOGLE SE",
+        "url": "www.google.com/jobs",
+        "board": "LinkedIn",
+        "company": "Google",
+        "companyURL": "www.google.com",
+        "status": "applied",
+        "date": "2026-03-14"
+    }, {
+        "title": "Data Engineer",
+        "desc": "ORACLE DE",
+        "url": "www.oracle.com/jobs",
+        "board": "LinkedIn",
+        "company": "Oracle",
+        "companyURL": "www.oracle.com",
+        "status": "rejected",
+        "date": "2026-03-08"
+    }, {
+        "title": "QA Tester",
+        "desc": "Meta QA",
+        "url": "www.meta.com/jobs",
+        "board": "LinkedIn",
+        "company": "Meta",
+        "companyURL": "www.meta.com",
+        "status": "offered",
+        "date": "2026-01-20"
+    }, {
+        "title": "Staff Engineer",
+        "desc": "Apple SE",
+        "url": "www.apple.com/jobs",
+        "board": "LinkedIn",
+        "company": "Apple",
+        "companyURL": "www.apple.com",
+        "status": "accepted",
+        "date": "2025-12-04"
+    }]
+
+    setTimeout(() => {
+        // res.set('Content-Type', 'application/json')
+        res.status(200).send(result)
+    }, 1500)
+})
+
+app.post("/signup", async (req, res) => {
+    const { email, password } = req.body;
+  
+    if (!email || !password) {
+        return res.status(400).json({ message: "Missing fields!"})
+    }
+    
+    try {
+        const user = await auth.createUser({
+            email,
+            password
+        });
+    
+        await db.collection("users").doc(user.uid).set({
+            email,
+            createdAt: admin.firestore.Timestamp.now(),
+            uid: user.uid
+        });
+    
+        return res.status(200).json({
+            message: "Account created successfully."
+        });
+    
+    } catch (error) {
+        return res.status(400).json({ message: error.message });
+    }
+});
+
+app.post("/login", async (req, res) => {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+        return res.status(400).json({ message: "Missing fields" });
+    }
+
+    try {
+        const response = await axios.post(
+            `https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${process.env.FIREBASE_APIKEY}`,
+        {
+            email,
+            password,
+            returnSecureToken: true
+        }
+        );
+
+        const { idToken, localId: uid } = response.data;
+
+        const userDoc = await db.collection("users").doc(uid).get();
+        // const profile = userDoc.data() || {};
+
+        return res.status(200).json({
+            message: "Login successful",
+            idToken,
+            uid,
+            // profile
+        });
+
+    } catch (err) {
+        const errorMessage = err.response?.data?.error?.message || err.message;
+        return res.status(400).json({ message: errorMessage });
+    }
+});
+
+
+app.listen(PORT, () => {console.log(`Server started on port ${PORT}`)})
+
+// EXAMPLE OUTPUT
+// {
+//     jobTitle: 'Web Developer',
+//     jobURL: 'test123',
+//     companyName: 'DataAnnotation',
+//     companyURL: 'https://www.linkedin.com/company/dataannotationtech',
+//     description: 'We are looking for a Web Developer to join our team to train AI models. You will measure the progress of these AI chatbots, evaluate their logic, and solve 
+//   problems to improve the quality of each model.<br><br>To apply to this role, you will need to be proficient in either Python and/or JavaScript. Your role will require proficiency in at least one programming language (JavaScript, Python, C#, C++, HTML, SQL, or Swift) in order to solve coding problems (think LeetCode, HackerRank, etc). For each coding problem, you must be able to explain how your solution solves the problem.<br><br><strong>Benefits<br><br></strong> <ul> <li>This is a full-time or part-time REMOTE position</li> <li>You’ll be able to choose which projects you want to work on</li> <li>You can work on your own schedule</li> <li>Projects are paid hourly starting at $40+ USD per hour, with bonuses on high-quality and high-volume work<br><br></li> </ul><strong>Responsibilities<br><br></strong> <ul> <li>Give AI chatbots coding challenges and evaluate their outputs</li> <li>Evaluate the quality produced by AI models for correctness and performance<br><br></li> </ul><strong>Qualifications<br><br></strong> <ul> <li>Fluency in English (native or bilingual level)</li> <li>Detail-oriented</li> <li>Experience with algorithms, data structures, and debugging workflows </li> <li>A current, in progress, or completed Bachelor’s degree is preferred but not required<br><br></li> </ul><strong>Notes<br><br></strong>Payment is made via PayPal. We will never ask for any money from you. PayPal will handle any currency conversions from USD. Only applicants in the United States will be considered for this role. This is an independent contract position.<br><br>#coder'
+// }
