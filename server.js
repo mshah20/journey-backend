@@ -31,10 +31,14 @@ app.use(bodyParser.json())
 
 const linkedInExtract = async (jobURL) => {
     try {
+        if (!jobURL.startsWith("https://www.linkedin.com/jobs/view/")) {
+            return { status: 400, message: "Invalid URL." }
+        }
+
         // const response = await axios.get(jobURL);
         // const $ = cheerio.load(response.data);
 
-        const html = `<!DOCTYPE html>
+        const html2 = `<!DOCTYPE html>
 
 
 
@@ -11145,9 +11149,11 @@ const linkedInExtract = async (jobURL) => {
             <!---->
         </body>
         
-        </html>`
+        </form></html>`
 
-        const $ = cheerio.load(html);
+        
+        const $ = cheerio.load(html2);
+
         const jobTitle = $(".top-card-layout__title").text().trim()
         const companyName = $(".topcard__org-name-link").text().trim()
         const companyURLFull = $(".topcard__org-name-link").attr("href");
@@ -11163,14 +11169,15 @@ const linkedInExtract = async (jobURL) => {
             jobURL,
             companyName,
             companyURL,
-            description
+            description,
+            status: 200
         }
 
         console.log(result)
         return result
     } 
     catch (error) {
-        console.error(error)
+        console.error(error)        
     }
 }
 
@@ -11188,12 +11195,19 @@ app.get('/import', async (req, res) => {
     //     description: 'We are looking for a Web Developer to join our team to train AI models. You will measure the progress of these AI chatbots, evaluate their logic, and solve problems to improve the quality of each model.<br><br>To apply to this role, you will need to be proficient in either Python and/or JavaScript. Your role will require proficiency in at least one programming language (JavaScript, Python, C#, C++, HTML, SQL, or Swift) in order to solve coding problems (think LeetCode, HackerRank, etc). For each coding problem, you must be able to explain how your solution solves the problem.<br><br><strong>Benefits<br><br></strong> <ul> <li>This is a full-time or part-time REMOTE position</li> <li>You’ll be able to choose which projects you want to work on</li> <li>You can work on your own schedule</li> <li>Projects are paid hourly starting at $40+ USD per hour, with bonuses on high-quality and high-volume work<br><br></li> </ul><strong>Responsibilities<br><br></strong> <ul> <li>Give AI chatbots coding challenges and evaluate their outputs</li> <li>Evaluate the quality produced by AI models for correctness and performance<br><br></li> </ul><strong>Qualifications<br><br></strong> <ul> <li>Fluency in English (native or bilingual level)</li> <li>Detail-oriented</li> <li>Experience with algorithms, data structures, and debugging workflows </li> <li>A current, in progress, or completed Bachelor’s degree is preferred but not required<br><br></li> </ul><strong>Notes<br><br></strong>Payment is made via PayPal. We will never ask for any money from you. PayPal will handle any currency conversions from USD. Only applicants in the United States will be considered for this role. This is an independent contract position.<br><br>#coder'
     // }), 2000)
 
+
+    // CHECK LINK TO MAKE SURE ITS LINKEDIN LINK
     const result = await linkedInExtract(url)
 
-    setTimeout(() => {
-        res.set('Content-Type', 'application/json')
-        res.status(200).send(result)
-    }, 2000)
+    if (result.status === 200) {
+        setTimeout(() => {
+            res.set('Content-Type', 'application/json')
+            res.status(200).send(result)
+        }, 2000)
+    } else {
+        res.status(result.status).json({ message: result.message })
+    }
+    
 })
 
 app.get('/applications', async (req, res) => {
@@ -11294,16 +11308,139 @@ app.post("/login", async (req, res) => {
         return res.status(200).json({
             message: "Login successful",
             idToken,
-            uid,
+            // uid, don't send uid for security
             // profile
         });
 
-    } catch (err) {
-        const errorMessage = err.response?.data?.error?.message || err.message;
+    } catch (error) {
+        const errorMessage = error.response?.data?.error?.message || error.message;
         return res.status(400).json({ message: errorMessage });
     }
 });
 
+app.post("/jobs", async (req, res) => {
+    try {
+        const idToken = req.headers.authorization?.split(" ")[1];
+        const decoded = await auth.verifyIdToken(idToken);
+        const uid = decoded.uid;
+    
+        const {
+            jobBoard,     
+            jobURL,
+            title,
+            company,
+            companyURL,
+            description,
+            date,
+            status 
+        } = req.body;
+    
+        if (!title || !company || !date) {
+            return res.status(400).json({ message: "Missing fields!" });
+        }
+        
+        await db.collection("jobs").add({
+            uid,
+            jobBoard,     
+            jobURL,
+            title,
+            company,
+            companyURL,
+            description,
+            date,
+            timestamp: admin.firestore.Timestamp.now(),
+            status            
+        });
+
+        return res.status(200).json({
+            message: "Job added successfully."
+        });
+
+    } catch (error) {
+        const errorMessage = error.response?.data?.error?.message || error.message;
+        return res.status(400).json({ message: errorMessage });
+    }
+});
+
+app.get("/jobs", async (req, res) => {
+    try {
+        const idToken = req.headers.authorization?.split(" ")[1];
+        const decoded = await auth.verifyIdToken(idToken);
+        const uid = decoded.uid;
+
+        const snapshot = await db
+        .collection("jobs")
+        .where("uid", "==", uid)
+        .orderBy("date", "desc")
+        .orderBy("timestamp", "desc")
+        .get();
+
+        const jobs = snapshot.docs.map(doc => (
+            { id: doc.id, ...doc.data() }
+        ));
+
+        return res.status(200).json({
+            message: "Jobs obtained successfully.",
+            jobs
+        });
+
+    } catch (error) {
+        const errorMessage = error.response?.data?.error?.message || error.message;
+        return res.status(401).json({ message: errorMessage });
+    }
+})
+
+app.put("/jobs/:id", async (req, res) => {
+    try {
+        const idToken = req.headers.authorization?.split(" ")[1];
+        const decoded = await auth.verifyIdToken(idToken);
+        const uid = decoded.uid;
+
+        const jobId = req.params.id;
+        const updates = req.body;
+
+        const docRef = db.collection("jobs").doc(jobId);
+        const doc = await docRef.get();
+
+        if (!doc.exists) {
+        return res.status(404).json({ message: "Job not found." });
+        }
+
+        if (doc.data().uid !== uid) {
+        return res.status(403).json({ message: "Not allowed to update this job." });
+        }
+
+        await docRef.update(updates);
+        return res.status(200).json({ message: "Job updated successfully." });
+
+    } catch (error) {
+        return res.status(401).json({ message: error.message });
+    }
+})
+
+app.delete("/jobs/:id", async (req, res) => {
+    try {
+        const idToken = req.headers.authorization?.split(" ")[1];
+        const decoded = await auth.verifyIdToken(idToken);
+        const uid = decoded.uid;
+    
+        const jobId = req.params.id;
+    
+        const doc = await db.collection("jobs").doc(jobId).get();
+  
+        if (!doc.exists || doc.data().uid !== uid) {
+            return res.status(403).json({ message: "Not allowed." });
+        }
+  
+        await db.collection("jobs").doc(jobId).delete();
+  
+        return res.status(200).json({ message: "Job deleted successfully." });
+  
+    } catch (error) {
+        return res.status(400).json({ message: error.message });
+    }
+});
+  
 
 app.listen(PORT, () => {console.log(`Server started on port ${PORT}`)})
 
