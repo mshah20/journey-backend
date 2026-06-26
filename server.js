@@ -11440,7 +11440,118 @@ app.delete("/jobs/:id", async (req, res) => {
         return res.status(400).json({ message: error.message });
     }
 });
+
+app.post("/boards", async (req, res) => {
+    try {
+        const idToken = req.headers.authorization?.split(" ")[1];
+        const decoded = await auth.verifyIdToken(idToken);
+        const uid = decoded.uid;
+    
+        const {
+            company,
+            url
+        } = req.body;
+    
+        if (!company || !url) {
+            return res.status(400).json({ message: "Missing fields!" });
+        }
+        
+        await db.collection("boards").add({
+            uid,
+            company,
+            url,
+            isFavorite: false,
+            timestamp: admin.firestore.Timestamp.now(),           
+        });
+
+        return res.status(200).json({
+            message: "Board added successfully."
+        });
+
+    } catch (error) {
+        const errorMessage = error.response?.data?.error?.message || error.message;
+        return res.status(400).json({ message: errorMessage });
+    }
+});
   
+app.get("/boards", async (req, res) => {
+    try {
+        const idToken = req.headers.authorization?.split(" ")[1];
+        const decoded = await auth.verifyIdToken(idToken);
+        const uid = decoded.uid;
+
+        const snapshot = await db
+        .collection("boards")
+        .where("uid", "==", uid)
+        .orderBy("isFavorite", "desc")
+        .orderBy("company", "asc")
+        .get();
+
+        const boards = snapshot.docs.map(doc => (
+            { id: doc.id, ...doc.data() }
+        ));
+
+        return res.status(200).json({
+            message: "Boards obtained successfully.",
+            boards
+        });
+
+    } catch (error) {
+        const errorMessage = error.response?.data?.error?.message || error.message;
+        return res.status(401).json({ message: errorMessage });
+    }
+})
+
+app.put("/boards/:id", async (req, res) => {
+    try {
+        const idToken = req.headers.authorization?.split(" ")[1];
+        const decoded = await auth.verifyIdToken(idToken);
+        const uid = decoded.uid;
+
+        const boardId = req.params.id;
+        const updates = req.body;
+
+        const docRef = db.collection("boards").doc(boardId);
+        const doc = await docRef.get();
+
+        if (!doc.exists) {
+        return res.status(404).json({ message: "Board not found." });
+        }
+
+        if (doc.data().uid !== uid) {
+        return res.status(403).json({ message: "Not allowed to update this board." });
+        }
+
+        await docRef.update(updates);
+        return res.status(200).json({ message: "Board updated successfully." });
+
+    } catch (error) {
+        return res.status(401).json({ message: error.message });
+    }
+})
+
+app.delete("/boards/:id", async (req, res) => {
+    try {
+        const idToken = req.headers.authorization?.split(" ")[1];
+        const decoded = await auth.verifyIdToken(idToken);
+        const uid = decoded.uid;
+    
+        const boardId = req.params.id;
+    
+        const doc = await db.collection("boards").doc(boardId).get();
+  
+        if (!doc.exists || doc.data().uid !== uid) {
+            return res.status(403).json({ message: "Not allowed." });
+        }
+  
+        await db.collection("boards").doc(boardId).delete();
+  
+        return res.status(200).json({ message: "Board deleted successfully." });
+  
+    } catch (error) {
+        return res.status(400).json({ message: error.message });
+    }
+});
 
 app.listen(PORT, () => {console.log(`Server started on port ${PORT}`)})
 
