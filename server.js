@@ -1,8 +1,3 @@
-
-
-// CONVERT TO PYTHON'S DJANGO, FLASK, FASTAPI?
-
-
 import express from 'express';
 import cors from 'cors';
 import bodyParser from 'body-parser';
@@ -49,8 +44,6 @@ const linkedInExtract = async (jobURL) => {
         const companyURL = companyURLFull.split("?")[0];
         const description = $(".show-more-less-html__markup").html()
             .replace(/\s+/g, ' ')            // replace whitespace
-            // .replace(/<br\s*\/?>/gi, '\n')   // replace <br> with newline            
-            // .replace(/<[^>]+>/g, '')         // strip remaining tags
             .trim();
         
         const result = {
@@ -62,7 +55,7 @@ const linkedInExtract = async (jobURL) => {
             status: 200
         }
 
-        console.log(result)
+        // console.log(result)
         return result
     } 
     catch (error) {
@@ -72,9 +65,16 @@ const linkedInExtract = async (jobURL) => {
 
 
 
+app.get('/test', async (req, res) => {
+    return res.status(200).json({
+        message: "Test endpoint successful."        
+    })
+})
+
 app.get('/import', async (req, res) => {
     const { url } = req.query;
 
+    // Test Example Output
     // setTimeout(() => res.send({       
     //     jobTitle: 'Web Developer',
     //     jobURL: url,
@@ -86,10 +86,13 @@ app.get('/import', async (req, res) => {
     const result = await linkedInExtract(url)
 
     if (result.status === 200) {
-        setTimeout(() => {
-            res.set('Content-Type', 'application/json')
-            res.status(200).send(result)
-        }, 2000)
+        // setTimeout(() => {
+        //     res.set('Content-Type', 'application/json')
+        //     res.status(200).send(result)
+        // }, 2000)
+        
+        res.set('Content-Type', 'application/json')
+        res.status(200).send(result)
     } else {
         res.status(result.status).json({ message: result.message })
     }    
@@ -142,14 +145,9 @@ app.post("/login", async (req, res) => {
 
         const { idToken, localId: uid } = response.data;
 
-        const userDoc = await db.collection("users").doc(uid).get();
-        // const profile = userDoc.data() || {};
-
         return res.status(200).json({
             message: "Login successful",
-            idToken,
-            // uid, don't send uid for security
-            // profile
+            idToken
         });
 
     } catch (error) {
