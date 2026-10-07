@@ -1,0 +1,10 @@
+services:
+  web:
+    build: .
+    image: local/journey:latest
+    ports: 
+      - "3000:3000"
+    env_file:
+      - .env
+    volumes:
+      - ./config/serviceAccountKey.json:/app/config/serviceAccountKey.json   
