@@ -159,6 +159,41 @@ app.post("/login", async (req, res) => {
     }
 })
 
+app.post("/reset-password", async (req, res) => {
+    const { email } = req.body;
+
+    if (!email) {
+        return res.status(400).json({ message: "Email is required." });
+    }
+
+    try {
+        await axios.post(
+            `https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${process.env.FIREBASE_APIKEY}`,
+            {
+                requestType: "PASSWORD_RESET",
+                email
+            }
+        );
+
+        return res.status(200).json({
+            message: "If an account exists for that email, a password reset link has been sent."
+        });
+    } catch (error) {
+        const code = error.response?.data?.error?.message;
+
+        if (code === "EMAIL_NOT_FOUND") {
+            return res.status(200).json({
+                message: "If an account exists for that email, a password reset link has been sent."
+            });
+        }
+
+        console.error("Failed to send password reset email:", code || error.message);
+        return res.status(400).json({
+            message: "Unable to send a password reset email. Please try again later."
+        });
+    }
+})
+
 app.post("/jobs", async (req, res) => {
     try {
         const idToken = req.headers.authorization?.split(" ")[1];
