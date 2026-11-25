@@ -247,6 +247,50 @@ app.get("/jobs", async (req, res) => {
         const decoded = await auth.verifyIdToken(idToken);
         const uid = decoded.uid;
 
+        if (req.query.limit !== undefined) {
+            if (typeof req.query.limit !== "string" || !/^\d+$/.test(req.query.limit)) {
+                return res.status(400).json({ message: "Invalid page size." });
+            }
+
+            const pageSize = Number(req.query.limit);
+            if (pageSize < 1 || pageSize > 20) {
+                return res.status(400).json({ message: "Page size must be between 1 and 20." });
+            }
+
+            const cursorId = req.query.cursor;
+            if (cursorId !== undefined && (typeof cursorId !== "string" || !cursorId)) {
+                return res.status(400).json({ message: "Invalid pagination cursor." });
+            }
+
+            let query = db
+                .collection("jobs")
+                .where("uid", "==", uid)
+                .orderBy("timestamp", "desc")
+                .limit(pageSize + 1);
+
+            if (cursorId) {
+                const cursorDoc = await db.collection("jobs").doc(cursorId).get();
+                if (!cursorDoc.exists || cursorDoc.data().uid !== uid) {
+                    return res.status(400).json({ message: "Invalid pagination cursor." });
+                }
+                query = query.startAfter(cursorDoc);
+            }
+
+            const snapshot = await query.get();
+            const pageDocs = snapshot.docs.slice(0, pageSize);
+            const hasMore = snapshot.docs.length > pageSize;
+            const jobs = pageDocs.map(doc => (
+                { id: doc.id, ...doc.data() }
+            ));
+
+            return res.status(200).json({
+                message: "Jobs obtained successfully.",
+                jobs,
+                hasMore,
+                nextCursor: hasMore ? pageDocs[pageDocs.length - 1].id : null
+            });
+        }
+
         const snapshot = await db
         .collection("jobs")
         .where("uid", "==", uid)
