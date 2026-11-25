@@ -316,6 +316,46 @@ app.get("/jobs", async (req, res) => {
     }
 })
 
+app.get("/jobs/stats", async (req, res) => {
+    try {
+        const idToken = req.headers.authorization?.split(" ")[1];
+        const decoded = await auth.verifyIdToken(idToken);
+        const uid = decoded.uid;
+        const userJobs = db.collection("jobs").where("uid", "==", uid);
+
+        const [
+            totalSnapshot,
+            appliedSnapshot,
+            rejectedSnapshot,
+            offeredSnapshot,
+            acceptedSnapshot
+        ] = await Promise.all([
+            userJobs.count().get(),
+            userJobs.where("status", "==", "applied").count().get(),
+            userJobs.where("status", "==", "rejected").count().get(),
+            userJobs.where("status", "==", "offered").count().get(),
+            userJobs.where("status", "==", "accepted").count().get()
+        ]);
+
+        return res.status(200).json({
+            message: "Application statistics obtained successfully.",
+            stats: {
+                total: totalSnapshot.data().count,
+                applied: appliedSnapshot.data().count,
+                rejected: rejectedSnapshot.data().count,
+                offered: offeredSnapshot.data().count,
+                accepted: acceptedSnapshot.data().count
+            }
+        });
+    } catch (error) {
+        const code = error.code
+        const status = errorMap[code] ? errorMap[code].status : (error.status || 400);
+        const message = errorMap[code] ? errorMap[code].message : error.message;
+
+        return res.status(status).json({ message });
+    }
+})
+
 app.put("/jobs/:id", async (req, res) => {
     try {
         const idToken = req.headers.authorization?.split(" ")[1];
