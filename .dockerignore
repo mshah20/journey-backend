@@ -1,3 +1,9 @@
 node_modules
 .env
+.env.*
 /config
+
+docker-compose*.yml
+docker-compose*.yaml
+.git
+Dockerfile
