@@ -7,9 +7,16 @@ import 'dotenv/config';
 import admin from "firebase-admin";
 import { createRequire } from "module";
 const require = createRequire(import.meta.url);
-const serviceAccount = require("./config/serviceAccountKey.json");
+// const serviceAccount = require("./config/serviceAccountKey.json");
 
 const PORT = process.env.PORT || 3000;
+const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+
+if (!serviceAccountJson) {
+    throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON is not configured");
+}
+
+const serviceAccount = JSON.parse(serviceAccountJson);
 
 admin.initializeApp({
     credential: admin.credential.cert(serviceAccount),
