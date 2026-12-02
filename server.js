@@ -70,6 +70,14 @@ const linkedInExtract = async (jobURL) => {
     }
 }
 
+const toJobResponse = (doc) => {
+    const job = { ...doc.data() };
+    delete job.uid;
+    delete job.timestamp;
+
+    return { ...job, id: doc.id };
+};
+
 
 
 app.get('/test', async (req, res) => {
@@ -286,9 +294,7 @@ app.get("/jobs", async (req, res) => {
             const snapshot = await query.get();
             const pageDocs = snapshot.docs.slice(0, pageSize);
             const hasMore = snapshot.docs.length > pageSize;
-            const jobs = pageDocs.map(doc => (
-                { id: doc.id, ...doc.data() }
-            ));
+            const jobs = pageDocs.map(toJobResponse);
 
             return res.status(200).json({
                 message: "Jobs obtained successfully.",
@@ -305,9 +311,7 @@ app.get("/jobs", async (req, res) => {
         .orderBy("timestamp", "desc")
         .get();
 
-        const jobs = snapshot.docs.map(doc => (
-            { id: doc.id, ...doc.data() }
-        ));
+        const jobs = snapshot.docs.map(toJobResponse);
 
         return res.status(200).json({
             message: "Jobs obtained successfully.",
@@ -471,9 +475,13 @@ app.get("/boards", async (req, res) => {
         .orderBy("company", "asc")
         .get();
 
-        const boards = snapshot.docs.map(doc => (
-            { id: doc.id, ...doc.data() }
-        ));
+        const boards = snapshot.docs.map((doc) => {
+            const board = { ...doc.data() };
+            delete board.uid;
+            delete board.timestamp;
+
+            return { ...board, id: doc.id };
+        });
 
         return res.status(200).json({
             message: "Boards obtained successfully.",
